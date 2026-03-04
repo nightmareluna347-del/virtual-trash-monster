@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Virtual Trash Monster</title>
+
+<!-- QR Scanner -->
+<script src="https://unpkg.com/html5-qrcode"></script>
+<!-- QR Generator -->
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs/qrcode.min.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", sans-serif;
+  background: linear-gradient(180deg, #c8facc, #e0f7fa);
+  min-height: 100vh;
+}
+
+.container {
+  max-width: 430px;
+  margin: auto;
+  padding-bottom: 80px;
+}
+
+.page {
+  display: none;
+  padding: 16px;
+}
+
+.page.active {
+  display: block;
+}
+
+.card {
+  background: white;
+  border-radius: 22px;
+  padding: 18px;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+}
+
+h1, h2, h3 {
+  text-align: center;
+  color: #2e7d32;
+}
+
+input, select, button {
+  width: 100%;
+  padding: 14px;
+  margin: 10px 0;
+  border-radius: 16px;
+  border: 1px solid #ccc;
+  font-size: 16px;
+}
+
+button {
+  background: #4caf50;
+  color: white;
+  border: none;
+  font-weight: bold;
+}
+
+/* MONSTERS */
+.monsters {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.monster-card {
+  border-radius: 18px;
+  padding: 10px;
+  text-align: center;
+}
+
+.reduce { background: #e8f5e9; }
+.reuse { background: #e3f2fd; }
+.recycle { background: #fff8e1; }
+
+.monster {
+  font-size: 38px;
+}
+
+.score {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+/* LEADERBOARD */
+.leaderboard {
+  background: #f1f8e9;
+  border-radius: 16px;
+  padding: 10px;
+}
+
+/* QR */
+#reader {
+  width: 100%;
+  margin-top: 10px;
+}
+
+/* BOTTOM NAV */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: white;
+  display: flex;
+  justify-content: space-around;
+  padding: 10px 0;
+  border-top: 1px solid #ddd;
+}
+
+.bottom-nav button {
+  background: none;
+  color: #2e7d32;
+  font-size: 14px;
+  padding: 6px;
+  width: auto;
+}
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div id="login" class="page active">
+  <div class="card">
+    <h1>👾 Trash Monster</h1>
+    <input id="username" placeholder="Username">
+    <select id="role">
+      <option value="student">Student</option>
+      <option value="teacher">Teacher</option>
+      <option value="admin">Admin</option>
+    </select>
+    <button onclick="login()">Login</button>
+  </div>
+</div>
+
+<!-- STUDENT -->
+<div id="student" class="page">
+  <h2>🌱 Eco Hero</h2>
+
+  <div class="monsters">
+    <div class="monster-card reduce">
+      ♻️ Reduce
+      <div class="score" id="reduce">0</div>
+    </div>
+    <div class="monster-card reuse">
+      🔁 Reuse
+      <div class="score" id="reuse">0</div>
+    </div>
+    <div class="monster-card recycle">
+      🧃 Recycle
+      <div class="score" id="recycle">0</div>
+    </div>
+  </div>
+
+  <h3>📷 Scan QR</h3>
+  <div id="reader"></div>
+
+  <h3>🏆 Leaderboard</h3>
+  <div class="leaderboard">
+    <ol id="leaderboard"></ol>
+  </div>
+</div>
+
+<!-- TEACHER -->
+<div id="teacher" class="page">
+  <div class="card">
+    <h2>👩‍🏫 Teacher</h2>
+    <p>Total Clean Actions</p>
+    <h1 id="total">0</h1>
+  </div>
+</div>
+
+<!-- ADMIN -->
+<div id="admin" class="page">
+  <div class="card">
+    <h2>🛠 Admin</h2>
+    <input id="pointName" placeholder="Clean Point Name">
+    <select id="monsterType">
+      <option value="reduce">Reduce</option>
+      <option value="reuse">Reuse</option>
+      <option value="recycle">Recycle</option>
+    </select>
+    <button onclick="makeQR()">Generate QR</button>
+    <div id="qrcode"></div>
+  </div>
+</div>
+
+<!-- BOTTOM NAV -->
+<div id="nav" class="bottom-nav" style="display:none;">
+  <button onclick="showPage('student')">🏠 Home</button>
+  <button onclick="showPage('student')">📷 Scan</button>
+  <button onclick="logout()">🚪 Logout</button>
+</div>
+
+<script>
+let currentUser = "";
+let scanner = null;
+let scores = JSON.parse(localStorage.getItem("scores")) || {};
+let totalActions = JSON.parse(localStorage.getItem("totalActions")) || 0;
+
+function login() {
+  currentUser = username.value || "Student";
+  const r = role.value;
+  showPage(r);
+  document.getElementById("nav").style.display = "flex";
+  if (r === "student") startScanner();
+  if (r === "teacher") total.innerText = totalActions;
+}
+
+function logout() {
+  location.reload();
+}
+
+function showPage(id) {
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+function startScanner() {
+  scanner = new Html5Qrcode("reader");
+  scanner.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: 200 },
+    txt => {
+      const data = JSON.parse(txt);
+      addPoints(data.type);
+      scanner.stop();
+    }
+  );
+}
+
+function addPoints(type) {
+  document.getElementById(type).innerText =
+    parseInt(document.getElementById(type).innerText) + 10;
+
+  scores[currentUser] = (scores[currentUser] || 0) + 10;
+  totalActions++;
+
+  localStorage.setItem("scores", JSON.stringify(scores));
+  localStorage.setItem("totalActions", JSON.stringify(totalActions));
+  updateLeaderboard();
+}
+
+function updateLeaderboard() {
+  leaderboard.innerHTML = "";
+  Object.entries(scores)
+    .sort((a,b)=>b[1]-a[1])
+    .forEach(e=>{
+      let li=document.createElement("li");
+      li.innerText=e[0]+" - "+e[1];
+      leaderboard.appendChild(li);
+    });
+}
+updateLeaderboard();
+
+function makeQR() {
+  qrcode.innerHTML = "";
+  new QRCode("qrcode", JSON.stringify({
+    point: pointName.value,
+    type: monsterType.value
+  }));
+}
+</script>
+
+</body>
+</html>
